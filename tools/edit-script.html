@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta name="robots" content="noindex,nofollow">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แก้บทคลิป — CLIP FACTORY</title>
+<meta name="claude:search" content="A Thai-language script editor for short vertical videos. Type the narration for each shot, pick a diagram style (big numbers, left-right comparison, stacked cards, plan overlay), and see a live 1080x1920 preview with a red line marking where burned-in subtitles will cover the frame. It flags narration that runs too long, titles that will wrap, prompt words that make AI image models draw technical details wrong, and numbers that never appear in the script. Copies out a script JSON file for the CLIP FACTORY pipeline.">
+
+<style>
+:root{
+  --bg:#0E1116; --card:#1A2029; --edge:#2E3744; --inner:#232B36;
+  --fg:#fff; --dim:#9AA6B6; --accent:#FFC400;
+  --ok:#4ADE80; --warn:#FFC400; --bad:#F87171; --info:#60A5FA;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#0A0C10;color:var(--fg);
+  font-family:"Leelawadee UI","Noto Sans Thai","Sarabun","Segoe UI",sans-serif;font-size:15px}
+.wrap{display:grid;grid-template-columns:1fr 420px;gap:0;height:100vh}
+.left{overflow-y:auto;padding:20px 24px 80px}
+.right{background:#06080B;border-left:1px solid var(--edge);padding:16px;
+  overflow-y:auto;display:flex;flex-direction:column;align-items:center;gap:10px}
+h1{font-size:20px;margin:0 0 4px}
+.sub{color:var(--dim);font-size:13px;margin-bottom:18px}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:18px}
+button{background:var(--card);color:var(--fg);border:1px solid var(--edge);
+  border-radius:8px;padding:8px 14px;cursor:pointer;font-family:inherit;font-size:14px}
+button:hover{border-color:var(--accent)}
+button.p{background:var(--accent);color:#111;border-color:var(--accent);font-weight:bold}
+button.sm{padding:4px 10px;font-size:13px}
+input,textarea,select{background:var(--inner);color:var(--fg);border:1px solid var(--edge);
+  border-radius:6px;padding:7px 10px;font-family:inherit;font-size:14px;width:100%}
+textarea{resize:vertical;min-height:52px;line-height:1.5}
+label{display:block;color:var(--dim);font-size:12px;margin:10px 0 4px}
+.shot{background:var(--card);border:1px solid var(--edge);border-radius:10px;
+  padding:14px 16px;margin-bottom:14px}
+.shot.sel{border-color:var(--accent)}
+.shead{display:flex;align-items:center;gap:10px;margin-bottom:6px}
+.n{background:var(--inner);border-radius:6px;padding:2px 9px;font-weight:bold}
+.grow{flex:1}
+.cnt{font-size:12px;color:var(--dim)}
+.cnt.over{color:var(--bad);font-weight:bold}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px}
+.warn{background:#2A1A1A;border:1px solid var(--bad);color:#FCA5A5;
+  border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13px}
+.okbox{background:#15241A;border:1px solid var(--ok);color:#86EFAC;
+  border-radius:8px;padding:8px 12px;margin:10px 0;font-size:13px}
+svg.pv{width:300px;height:533px;border:1px solid var(--edge);border-radius:6px;background:#000}
+.pvlab{color:var(--dim);font-size:12px}
+.mini{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.mini button{padding:3px 9px;font-size:12px}
+details{margin-top:8px}
+summary{cursor:pointer;color:var(--dim);font-size:13px;padding:4px 0}
+.lines input{margin-bottom:5px}
+.hint{color:var(--dim);font-size:11px;margin-top:3px}
+#out{width:100%;height:150px;font-family:ui-monospace,monospace;font-size:11px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<div class="left">
+  <h1>แก้บทคลิป</h1>
+  <div class="sub">พิมพ์บท เลือกแบบไดอะแกรม เห็นภาพทันทีทางขวา · เส้นแดงคือขอบเขตที่ซับจะทับ</div>
+
+  <div class="bar">
+    <button class="p" onclick="copyJSON(this)">คัดลอก JSON</button>
+    <button onclick="document.getElementById('f').click()">เปิดไฟล์เดิม</button>
+    <input type="file" id="f" accept=".json" style="display:none" onchange="openFile(this)">
+    <button onclick="addShot()">+ เพิ่มช็อต</button>
+    <button onclick="loadDemo()">ตัวอย่าง</button>
+  </div>
+
+  <div id="checks"></div>
+
+  <div class="row3">
+    <div><label>ชื่องาน (job)</label><input id="job" oninput="sync()"></div>
+    <div><label>หัวข้อ</label><input id="topic" oninput="sync()"></div>
+    <div><label>ฮุก</label><input id="hook" oninput="sync()"></div>
+  </div>
+
+  <label>ตัวเลขที่ต้องตรงกับบท (facts) — บรรทัดละ <code>ชื่อ = ค่า</code></label>
+  <textarea id="facts" oninput="sync()" placeholder="ขยายพื้นที่พื้นได้ = 5 ตารางเมตร"></textarea>
+  <div class="hint">ด่านตรวจจะเช็คว่าค่าพวกนี้โผล่ในบทจริง ถ้าไม่โผล่จะเตือน</div>
+
+  <div id="shots" style="margin-top:18px"></div>
+
+  <label>แคปชันตอนลง</label>
+  <textarea id="caption" rows="6" oninput="sync()"></textarea>
+
+  <details id="dt">
+    <summary>ดู JSON ที่จะได้ (เลือกแล้วก๊อปเองก็ได้)</summary>
+    <textarea id="out"></textarea>
+  </details>
+</div>
+
+<div class="right">
+  <div class="mini" id="pvtabs"></div>
+  <div class="pvlab" id="pvlab">ช็อต —</div>
+  <div id="pv"></div>
+  <div class="pvlab" style="text-align:center;max-width:300px">
+    เส้นแดง = ขอบซับ · อะไรที่ต่ำกว่านี้จะโดนซับทับ
+  </div>
+</div>
+</div>
+
+<script>
+/* ---------- ค่าคงที่ ให้ตรงกับ diagram.py ---------- */
+const W=1080, H=1920, SUB_TOP=1180, MAX_SAY=78;
+const CO={ok:"#4ADE80",warn:"#FFC400",bad:"#F87171",info:"#60A5FA",dim:"#9AA6B6","":"#FFC400"};
+const BG="#0E1116",CARD="#1A2029",EDGE="#2E3744",INNER="#232B36",FG="#fff",DIM="#9AA6B6",AC="#FFC400";
+
+/* ตัดคำไทยแบบเดียวกับ common.clusters — อักขระผสมเกาะตัวหน้า */
+const COMB=/[ัิ-ฺ็-๎]/;
+function clusters(s){const o=[];for(const ch of String(s)){
+  if(o.length&&COMB.test(ch))o[o.length-1]+=ch;else o.push(ch);}return o;}
+function wrap(t,n){const cl=clusters(t);if(cl.length<=n)return[String(t)];
+  const out=[];let i=0;
+  while(i<cl.length){let j=Math.min(i+n,cl.length);
+    if(j<cl.length){for(let k=j;k>i+Math.max(4,Math.floor(n*0.5));k--){
+      if(cl[k-1].trim()===""){j=k;break;}}}
+    out.push(cl.slice(i,j).join("").trim());i=j;}
+  return out.filter(x=>x);}
+
+const esc=t=>String(t).replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+function T(x,y,s,size,fill,bold,anchor){return `<text x="${x}" y="${y}" fill="${fill||FG}" font-size="${size||38}"`+
+  (bold?' font-weight="bold"':'')+(anchor&&anchor!="start"?` text-anchor="${anchor}"`:'')+`>${esc(s)}</text>`;}
+function R(x,y,w,h,fill,stroke,rx,sw,op){return `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${rx===undefined?16:rx}" fill="${fill}"`+
+  (stroke?` stroke="${stroke}" stroke-width="${sw===undefined?3:sw}"`:'')+(op!==undefined&&op!==null?` opacity="${op}"`:'')+`/>`;}
+
+function head(d,y){y=y||150;const o=[];const tl=wrap(d.title||"",20);
+  tl.forEach((ln,i)=>o.push(T(60,y+i*86,ln,74,FG,true)));
+  y+=86*Math.max(1,tl.length);
+  if(d.sub){const sl=wrap(d.sub,30);sl.forEach((ln,i)=>o.push(T(60,y-5+i*56,ln,46,AC)));y+=56*sl.length;}
+  return[o,y+40];}
+function foot(d,o){if(d.foot){const L=wrap(d.foot,34);const y=H-90-(L.length-1)*52;
+  o.push(R(60,y-70,W-120,52+L.length*52,CARD,EDGE));
+  L.forEach((ln,i)=>o.push(T(W/2,y-10+i*52,ln,42,AC,true,"middle")));}return o;}
+
+function k_panels(d){let[o,y]=head(d);const items=(d.items||[]).slice(0,4);const gap=24;
+  const avail=SUB_TOP-y;const ph=Math.min(420,Math.floor((avail-gap*(items.length-1))/Math.max(1,items.length)));
+  for(const it of items){const c=CO[it.color]||AC;
+    o.push(R(60,y,W-120,ph,CARD,EDGE));
+    o.push(T(110,y+100,it.label||"",48,c,true));
+    (it.lines||[]).slice(0,4).forEach((ln,i)=>{wrap(ln,22).slice(0,1).forEach((w,j)=>
+      o.push(T(110,y+170+i*58+j*50,w,38,FG)));});
+    y+=ph+gap;}
+  return foot(d,o);}
+
+function k_compare(d){let[o,y]=head(d);const L=d.left||{},Rt=d.right||{};
+  const cw=Math.floor((W-150)/2);const bot=SUB_TOP;
+  const nl=Math.max(...[L,Rt].map(sd=>(sd.lines||[]).slice(0,6).reduce((a,x)=>a+wrap(x,15).slice(0,2).length,0)));
+  const ch=Math.min(bot-y,200+nl*72+((L.big||Rt.big)?150:40));
+  y+=Math.max(0,Math.floor((bot-y-ch)/3));
+  [[L,"#F87171"],[Rt,"#4ADE80"]].forEach(([side,col],i)=>{
+    const x=60+i*(cw+30);const c=CO[side.color]||col;
+    o.push(R(x,y,cw,ch,CARD,EDGE));
+    o.push(R(x,y,cw,90,c,null,16,0,0.18));
+    o.push(T(x+cw/2,y+60,side.head||"",46,c,true,"middle"));
+    let yy=y+170;
+    (side.lines||[]).slice(0,6).forEach(ln=>{wrap(ln,15).slice(0,2).forEach(w=>{
+      o.push(T(x+30,yy,w,38,FG));yy+=50;});yy+=22;});
+    if(side.big)o.push(T(x+cw/2,y+ch-60,side.big,72,c,true,"middle"));});
+  return foot(d,o);}
+
+function k_stat(d){let[o,y]=head(d);const rows=(d.rows||[]).slice(0,4);const bot=SUB_TOP;
+  const rh=Math.min(260,Math.floor((bot-y)/Math.max(1,rows.length)));
+  y+=Math.max(0,Math.floor((bot-y-rh*rows.length)/2));
+  for(const r of rows){const c=CO[r.color]||AC;
+    o.push(R(60,y,W-120,rh-20,CARD,EDGE));
+    o.push(T(110,y+80,r.label||"",44,DIM));
+    o.push(T(110,y+170,r.value||"",86,c,true));
+    if(r.note)o.push(T(W-110,y+80,r.note,38,DIM,false,"end"));
+    y+=rh;}
+  return foot(d,o);}
+
+function k_plan(d){const o=[R(0,0,W,H,"#11161D",null,0)];
+  for(const z of d.zones||[]){const c=CO[z.color]||AC;
+    const x=z.x*W,y=z.y*H,w=z.w*W,h=z.h*H;
+    o.push(R(x,y,w,h,c,c,z.rx||8,4,z.op||0.22));
+    if(z.label){o.push(R(x,Math.max(0,y-66),Math.min(w,46+z.label.length*24),56,"#0E1116",c,8,2,0.88));
+      o.push(T(x+20,Math.max(0,y-66)+40,z.label,36,c,true));}}
+  for(const m of d.marks||[]){const c=CO[m.color]||AC;
+    o.push(`<line x1="${m.x1*W}" y1="${m.y1*H}" x2="${m.x2*W}" y2="${m.y2*H}" stroke="${c}" stroke-width="6" stroke-linecap="round"/>`);
+    if(m.label)o.push(T((m.x1+m.x2)/2*W,(m.y1+m.y2)/2*H-20,m.label,40,c,true,"middle"));}
+  return foot(d,o);}
+
+const KINDS={panels:k_panels,compare:k_compare,stat:k_stat,plan:k_plan};
+
+/* ---------- สถานะ ---------- */
+let D={job:"",topic:"",hook:"",facts:{},scenes:[],caption:""};
+let cur=0;
+
+function blankShot(n,kind){
+  if(kind==="img")return{n:n,shot:"info",model:"zimage",source:"still",
+    frame:{z:0.88,a:[0.5,0.46],b:[0.5,0.54]},say:"",img_tags:"",img_neg:"text, watermark, logo, people, rebar, structural detail"};
+  const base={n:n,shot:"info",source:"still",frame:{z:0.96,a:[0.5,0.52],b:[0.5,0.47]},say:"",diagram:{kind:kind,title:"",sub:""}};
+  if(kind==="stat")base.diagram.rows=[{label:"",value:"",color:"ok",note:""}];
+  if(kind==="compare"){base.diagram.left={head:"",color:"ok",lines:[""],big:""};
+                       base.diagram.right={head:"",color:"bad",lines:[""],big:""};}
+  if(kind==="panels")base.diagram.items=[{label:"",color:"ok",lines:[""]}];
+  if(kind==="plan"){base.diagram.zones=[];base.diagram.marks=[];}
+  return base;}
+
+/* ---------- วาดฟอร์ม ---------- */
+function esch(s){return String(s==null?"":s).replace(/"/g,"&quot;");}
+
+function render(){
+  const box=document.getElementById("shots");box.innerHTML="";
+  D.scenes.forEach((s,i)=>{
+    const d=s.diagram, kind=d?d.kind:"img";
+    const cl=clusters(s.say||"").length;
+    const el=document.createElement("div");
+    el.className="shot"+(i===cur?" sel":"");
+    el.onclick=()=>{cur=i;render();preview();};
+    let h=`<div class="shead"><span class="n">S${s.n}</span>
+      <select class="grow" onchange="chKind(${i},this.value)" onclick="event.stopPropagation()">
+        ${["img","stat","compare","panels","plan"].map(k=>
+          `<option value="${k}"${k===kind?" selected":""}>${
+            {img:"ภาพ AI",stat:"ตัวเลขใหญ่",compare:"เทียบซ้ายขวา",panels:"การ์ดเรียง",plan:"ผัง/ระยะ"}[k]}</option>`).join("")}
+      </select>
+      <button class="sm" onclick="event.stopPropagation();del(${i})">ลบ</button></div>
+      <label>บทพูด <span class="cnt${cl>MAX_SAY?" over":""}">${cl}/${MAX_SAY} ตัว</span></label>
+      <textarea onclick="event.stopPropagation()" oninput="setSay(${i},this.value)">${esc(s.say||"")}</textarea>`;
+
+    if(kind==="img"){
+      h+=`<label>พรอมพ์ภาพ (อังกฤษ)</label>
+        <textarea onclick="event.stopPropagation()" oninput="setV(${i},'img_tags',this.value)">${esc(s.img_tags||"")}</textarea>
+        <div class="hint">ต้องมี no people · no text · copy space at the top · vertical 9:16</div>`;
+    }else{
+      h+=`<div class="row">
+        <div><label>หัวเรื่อง</label><input onclick="event.stopPropagation()" value="${esch(d.title)}" oninput="setD(${i},'title',this.value)"></div>
+        <div><label>บรรทัดรอง</label><input onclick="event.stopPropagation()" value="${esch(d.sub)}" oninput="setD(${i},'sub',this.value)"></div></div>`;
+      if(kind==="stat")h+=rowsUI(i,d);
+      if(kind==="compare")h+=cmpUI(i,d);
+      if(kind==="panels")h+=panUI(i,d);
+      if(kind==="plan")h+=`<div class="hint">ผัง/ระยะ แก้ใน JSON ตรง ๆ จะเร็วกว่า — พรีวิวยังเห็นได้</div>`;
+      h+=`<label>แถบล่าง (ไม่ใส่ก็ได้)</label><input onclick="event.stopPropagation()" value="${esch(d.foot)}" oninput="setD(${i},'foot',this.value)">`;
+    }
+    el.innerHTML=h;box.appendChild(el);});
+  document.getElementById("out").value=JSON.stringify(build(),null,1);
+  checks();tabs();}
+
+function colSel(i,path,v){return `<select onclick="event.stopPropagation()" onchange="setPath(${i},'${path}',this.value)">`+
+  [["ok","เขียว"],["warn","เหลือง"],["bad","แดง"],["info","ฟ้า"],["dim","เทา"]].map(([k,n])=>
+   `<option value="${k}"${k===v?" selected":""}>${n}</option>`).join("")+`</select>`;}
+
+function rowsUI(i,d){let h=`<label>แถว (สูงสุด 4)</label>`;
+  (d.rows||[]).forEach((r,j)=>{h+=`<div class="row3" style="margin-bottom:6px">
+    <input placeholder="ชื่อ" value="${esch(r.label)}" onclick="event.stopPropagation()" oninput="setPath(${i},'rows.${j}.label',this.value)">
+    <input placeholder="ค่าตัวใหญ่" value="${esch(r.value)}" onclick="event.stopPropagation()" oninput="setPath(${i},'rows.${j}.value',this.value)">
+    <div style="display:flex;gap:4px">${colSel(i,'rows.'+j+'.color',r.color)}
+      <button class="sm" onclick="event.stopPropagation();delPath(${i},'rows',${j})">×</button></div>
+    <input placeholder="หมายเหตุมุมขวา" value="${esch(r.note)}" onclick="event.stopPropagation()" oninput="setPath(${i},'rows.${j}.note',this.value)" style="grid-column:1/4">
+    </div>`;});
+  h+=`<button class="sm" onclick="event.stopPropagation();addPath(${i},'rows')">+ แถว</button>`;return h;}
+
+function sideUI(i,side,s){let h=`<div><label>${side==="left"?"ฝั่งซ้าย":"ฝั่งขวา"}</label>
+  <input placeholder="หัว" value="${esch(s.head)}" onclick="event.stopPropagation()" oninput="setPath(${i},'${side}.head',this.value)">
+  <div style="margin:5px 0">${colSel(i,side+'.color',s.color)}</div>
+  <div class="lines">`;
+  (s.lines||[]).forEach((ln,j)=>{h+=`<div style="display:flex;gap:4px;margin-bottom:4px">
+    <input value="${esch(ln)}" onclick="event.stopPropagation()" oninput="setPath(${i},'${side}.lines.${j}',this.value)">
+    <button class="sm" onclick="event.stopPropagation();delPath(${i},'${side}.lines',${j})">×</button></div>`;});
+  h+=`</div><button class="sm" onclick="event.stopPropagation();addPath(${i},'${side}.lines')">+ บรรทัด</button>
+  <input placeholder="คำตัวใหญ่ล่างสุด" value="${esch(s.big)}" onclick="event.stopPropagation()" oninput="setPath(${i},'${side}.big',this.value)" style="margin-top:6px"></div>`;
+  return h;}
+function cmpUI(i,d){return `<div class="row">${sideUI(i,"left",d.left||{})}${sideUI(i,"right",d.right||{})}</div>`;}
+
+function panUI(i,d){let h=`<label>การ์ด (สูงสุด 4)</label>`;
+  (d.items||[]).forEach((it,j)=>{h+=`<div style="border:1px solid var(--edge);border-radius:8px;padding:8px;margin-bottom:6px">
+    <div style="display:flex;gap:4px">
+      <input placeholder="หัวการ์ด" value="${esch(it.label)}" onclick="event.stopPropagation()" oninput="setPath(${i},'items.${j}.label',this.value)">
+      ${colSel(i,'items.'+j+'.color',it.color)}
+      <button class="sm" onclick="event.stopPropagation();delPath(${i},'items',${j})">×</button></div>`;
+    (it.lines||[]).forEach((ln,k)=>{h+=`<div style="display:flex;gap:4px;margin-top:4px">
+      <input value="${esch(ln)}" onclick="event.stopPropagation()" oninput="setPath(${i},'items.${j}.lines.${k}',this.value)">
+      <button class="sm" onclick="event.stopPropagation();delPath(${i},'items.${j}.lines',${k})">×</button></div>`;});
+    h+=`<button class="sm" style="margin-top:4px" onclick="event.stopPropagation();addPath(${i},'items.${j}.lines')">+ บรรทัด</button></div>`;});
+  h+=`<button class="sm" onclick="event.stopPropagation();addPath(${i},'items')">+ การ์ด</button>`;return h;}
+
+/* ---------- แก้ค่า ---------- */
+function setSay(i,v){D.scenes[i].say=v;soft();}
+function setV(i,k,v){D.scenes[i][k]=v;soft();}
+function setD(i,k,v){D.scenes[i].diagram[k]=v;soft();}
+function dig(o,p){const a=p.split(".");for(let i=0;i<a.length-1;i++){const k=a[i];
+  o=o[isNaN(k)?k:+k];}return[o,a[a.length-1]];}
+function setPath(i,p,v){const[o,k]=dig(D.scenes[i].diagram,p);o[isNaN(k)?k:+k]=v;soft();}
+function addPath(i,p){const d=D.scenes[i].diagram;const[o,k]=dig(d,p+".x");
+  const arr=o[isNaN(k)?k:+k]||[];
+  const proto=p.endsWith("rows")?{label:"",value:"",color:"ok",note:""}
+            :p.endsWith("items")?{label:"",color:"ok",lines:[""]}:"";
+  arr.push(proto);o[isNaN(k)?k:+k]=arr;render();preview();}
+function delPath(i,p,j){const d=D.scenes[i].diagram;const[o,k]=dig(d,p+".x");
+  o[isNaN(k)?k:+k].splice(j,1);render();preview();}
+function chKind(i,k){const n=D.scenes[i].n,say=D.scenes[i].say;
+  D.scenes[i]=blankShot(n,k);D.scenes[i].say=say;render();preview();}
+function del(i){D.scenes.splice(i,1);D.scenes.forEach((s,j)=>s.n=j+1);
+  cur=Math.min(cur,D.scenes.length-1);render();preview();}
+function addShot(){D.scenes.push(blankShot(D.scenes.length+1,"stat"));
+  cur=D.scenes.length-1;render();preview();}
+
+let t=null;
+function soft(){document.getElementById("out").value=JSON.stringify(build(),null,1);
+  clearTimeout(t);t=setTimeout(()=>{preview();checks();
+    const s=D.scenes[cur];if(s){const el=document.querySelectorAll(".shot")[cur];
+    if(el){const c=el.querySelector(".cnt");if(c){const n=clusters(s.say||"").length;
+      c.textContent=n+"/"+MAX_SAY+" ตัว";c.className="cnt"+(n>MAX_SAY?" over":"");}}}},120);}
+
+function sync(){D.job=job.value;D.topic=topic.value;D.hook=hook.value;D.caption=caption.value;
+  D.facts={};facts.value.split("\n").forEach(l=>{const m=l.split("=");
+    if(m.length>1&&m[0].trim())D.facts[m[0].trim()]=m.slice(1).join("=").trim();});
+  soft();}
+
+/* ---------- พรีวิว ---------- */
+function tabs(){const b=document.getElementById("pvtabs");b.innerHTML="";
+  D.scenes.forEach((s,i)=>{const x=document.createElement("button");
+    x.textContent="S"+s.n;if(i===cur)x.className="p";
+    x.onclick=()=>{cur=i;render();preview();};b.appendChild(x);});}
+
+function preview(){
+  const s=D.scenes[cur];const box=document.getElementById("pv");
+  document.getElementById("pvlab").textContent=s?("ช็อต S"+s.n):"ช็อต —";
+  if(!s){box.innerHTML="";return;}
+  let body;
+  if(s.diagram){const f=KINDS[s.diagram.kind]||k_stat;body=f(s.diagram).join("");}
+  else body=R(0,0,W,H,"#1a1f26",null,0)+
+    T(W/2,H/2-40,"ภาพ AI",64,DIM,true,"middle")+
+    T(W/2,H/2+40,"(เจนตอนรัน)",44,DIM,false,"middle");
+  // ซับจำลอง
+  let subs="";
+  const L=wrap(s.say||"",40).slice(0,3);
+  if(L.length){const top=H*0.70;
+    L.forEach((ln,i)=>{const w=clusters(ln).length*21+40;
+      subs+=R(W/2-w/2,top+i*76-46,w,66,"#080A0E",null,10,0,0.55);
+      subs+=T(W/2,top+i*76,ln,46,"#fff",true,"middle");});}
+  const line=`<line x1="0" y1="${SUB_TOP}" x2="${W}" y2="${SUB_TOP}" stroke="#F87171" stroke-width="4" stroke-dasharray="20 14"/>`+
+    T(W-20,SUB_TOP-16,"ขอบซับ",34,"#F87171",true,"end");
+  box.innerHTML=`<svg class="pv" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg">
+    ${R(0,0,W,H,BG,null,0)}${body}${line}${subs}</svg>`;}
+
+/* ---------- ด่านตรวจย่อในหน้าเว็บ ---------- */
+function checks(){
+  const out=[];
+  D.scenes.forEach(s=>{
+    const cl=clusters(s.say||"").length;
+    if(!s.say)out.push(`S${s.n} ยังไม่มีบท`);
+    else if(cl>MAX_SAY)out.push(`S${s.n} บทยาว ${cl} ตัว เกิน ${MAX_SAY} — ซับจะเกิน 2 บรรทัด`);
+    if(s.diagram){
+      const d=s.diagram;
+      if(!d.title)out.push(`S${s.n} ไดอะแกรมยังไม่มีหัวเรื่อง`);
+      if(d.title&&clusters(d.title).length>22)out.push(`S${s.n} หัวเรื่องยาวเกิน 22 ตัว จะตกบรรทัด`);
+      if(s.frame&&s.frame.z===1)out.push(`S${s.n} frame.z เป็น 1.0 ภาพจะนิ่งสนิท ใช้ 0.96 แทน`);
+      (d.zones||[]).forEach((z,j)=>{if((z.y+z.h)*H>SUB_TOP)out.push(`S${s.n} โซนที่ ${j+1} ล้ำขอบซับ`);});
+      (d.marks||[]).forEach((m,j)=>{if(m.y1*H>SUB_TOP-30||m.y2*H>SUB_TOP-30)out.push(`S${s.n} เส้นที่ ${j+1} ล้ำขอบซับ`);});
+    }else if(s.img_tags){
+      const t=s.img_tags.toLowerCase();
+      ["rebar","reinforcement","cross-section","cutaway","crack","macro","close-up"].forEach(b=>{
+        if(t.includes(b))out.push(`S${s.n} พรอมพ์มีคำต้องห้าม "${b}" — AI วาดผิดแน่`);});
+      if(!t.includes("no people"))out.push(`S${s.n} พรอมพ์ไม่ได้สั่ง no people`);
+      if(!t.includes("copy space"))out.push(`S${s.n} พรอมพ์ไม่ได้สั่ง copy space ที่หัวเฟรม`);
+    }});
+  const all=D.scenes.map(s=>s.say||"").join(" ");
+  Object.entries(D.facts).forEach(([k,v])=>{if(v&&!all.includes(v))
+    out.push(`ตัวเลข "${v}" (${k}) ไม่โผล่ในบทเลย`);});
+  if(D.caption&&!D.caption.includes("?"))out.push("แคปชันไม่มีคำถามปิดท้าย");
+  const box=document.getElementById("checks");
+  box.innerHTML=out.length
+    ? `<div class="warn"><b>ต้องแก้ ${out.length} ข้อ</b><br>${out.join("<br>")}</div>`
+    : (D.scenes.length?`<div class="okbox">ผ่านด่านตรวจเบื้องต้น — รัน lint อีกรอบตอนทำคลิปจริง</div>`:"");}
+
+/* ---------- เข้า/ออก ---------- */
+function build(){
+  const o={job:D.job,topic:D.topic,hook:D.hook,
+    style_lock:"explainer ภาพนิ่ง + ไดอะแกรม · ไม่มีคนในเฟรม · ไม่ผ่าน Wan",
+    facts:D.facts,scenes:D.scenes,caption:D.caption};
+  const tags=(D.caption.match(/#[^\s#]+/g)||[]);if(tags.length)o.hashtags=tags;
+  return o;}
+
+function copyJSON(btn){
+  const txt=JSON.stringify(build(),null,1);
+  const done=ok=>{const old=btn.textContent;
+    btn.textContent=ok?("คัดลอกแล้ว — วางใน out\\"+(D.job||"clip")+"-script.json"):"คัดลอกไม่ได้ — เลือกจากกล่องล่างสุด";
+    setTimeout(()=>btn.textContent=old,3200);};
+  const ta=document.getElementById("out");ta.value=txt;
+  try{navigator.clipboard.writeText(txt).then(()=>done(true),()=>fallback());}
+  catch(e){fallback();}
+  function fallback(){try{ta.focus();ta.select();done(document.execCommand("copy"));}
+    catch(e){done(false);}
+    document.getElementById("dt").open=true;}}
+
+function openFile(inp){const f=inp.files[0];if(!f)return;const r=new FileReader();
+  r.onload=e=>{try{const j=JSON.parse(e.target.result);load(j);}catch(err){alert("อ่านไฟล์ไม่ได้: "+err.message);}};
+  r.readAsText(f,"utf-8");inp.value="";}
+
+function load(j){
+  D={job:j.job||"",topic:j.topic||"",hook:j.hook||"",facts:j.facts||{},
+     scenes:j.scenes||[],caption:j.caption||""};
+  job.value=D.job;topic.value=D.topic;hook.value=D.hook;caption.value=D.caption;
+  facts.value=Object.entries(D.facts).map(([k,v])=>k+" = "+v).join("\n");
+  cur=0;render();preview();}
+
+function loadDemo(){load({job:"c108",topic:"ตัวอย่าง",hook:"ตัวอย่างหน้าตาคลิป",
+  facts:{"ตัวเลขตัวอย่าง":"5 ตารางเมตร"},
+  scenes:[
+   Object.assign(blankShot(1,"img"),{say:"ช็อตเปิด ใช้ภาพ AI กับบทสั้น ๆ",
+     img_tags:"Eye-level view of a Thai house rear yard, bright natural daylight, photorealistic, no people, no text, generous copy space at the top third of the frame, vertical 9:16 composition"}),
+   Object.assign(blankShot(2,"stat"),{say:"ช็อตตัวเลข ขยายพื้นได้ไม่เกิน 5 ตารางเมตร",
+     diagram:{kind:"stat",title:"สิ่งที่ทำได้เลย",sub:"ไม่นับเป็นดัดแปลง",
+       rows:[{label:"ขยายพื้น",value:"ไม่เกิน 5 ตารางเมตร",color:"ok",note:"ชั้นหนึ่งชั้นใด"},
+             {label:"เพิ่มน้ำหนัก",value:"ไม่เกินร้อยละสิบ",color:"warn",note:"ส่วนที่ไม่ใช่โครงสร้าง"}],
+       foot:"กฎกระทรวงฉบับที่ 11 พ.ศ. 2528"}}),
+   Object.assign(blankShot(3,"compare"),{say:"ช็อตเทียบ ฝั่งไหนทำได้ ฝั่งไหนทำไม่ได้",
+     diagram:{kind:"compare",title:"เทียบให้เห็น",sub:"ต่างกันตรงไหน",
+       left:{head:"ทำได้",color:"ok",lines:["เสาเท่าเดิม","คานเท่าเดิม"],big:"ไม่ต้องขอ"},
+       right:{head:"ทำไม่ได้",color:"bad",lines:["เพิ่มเสา","หรือเพิ่มคาน"],big:"ต้องขอ"}}})],
+  caption:"บทสรุปตอนลง จบด้วยคำถาม\n\nแล้วบ้านคุณเป็นแบบไหน?\n\n#ต่อเติมบ้าน #วิศวกรโยธา"});}
+
+loadDemo();
+</script>
+</body>
+</html>
